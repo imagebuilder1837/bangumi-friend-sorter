@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cp,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -33,7 +34,6 @@ test("check rejects stale output, version drift, format and syntax errors withou
     for (const name of [
       "src",
       "scripts",
-      "test",
       "package.json",
       "package-lock.json",
     ]) {
@@ -41,8 +41,8 @@ test("check rejects stale output, version drift, format and syntax errors withou
         recursive: true,
       });
     }
-    // A successful sandbox check must not recursively run this gate's own test.
-    await rm(path.join(sandbox, "test/delivery/check-gate.test.mjs"));
+    // The outer check already runs the project's tests.
+    await mkdir(path.join(sandbox, "test"));
     await symlink(
       path.join(root, "node_modules"),
       path.join(sandbox, "node_modules"),
@@ -96,25 +96,19 @@ test("check rejects stale output, version drift, format and syntax errors withou
           encoding: "utf8",
         });
         assert.equal(rebuilt.status, 0, rebuilt.stderr);
-        assert.equal(check().status, 0, "rebuilding repairs a stale artifact");
+        const repaired = await snapshot(sandbox);
+        const passed = check();
+        assert.equal(passed.status, 0, passed.stderr);
+        assert.deepEqual(
+          await snapshot(sandbox),
+          repaired,
+          "passing check must be read-only too",
+        );
       }
       await writeFile(script, original.script);
       await writeFile(lockPath, original.lock);
       await writeFile(entry, original.entry);
     }
-    const rebuilt = spawnSync(process.execPath, ["scripts/build.mjs"], {
-      cwd: sandbox,
-      encoding: "utf8",
-    });
-    assert.equal(rebuilt.status, 0, rebuilt.stderr);
-    const before = await snapshot(sandbox);
-    const result = check();
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(
-      await snapshot(sandbox),
-      before,
-      "passing check must be read-only too",
-    );
   } finally {
     await rm(sandbox, { recursive: true, force: true });
   }

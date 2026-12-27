@@ -79,44 +79,37 @@ test("接收方新键可读取及更新，旧贴贴键不参与比较也不被�
 });
 
 test("已完成迁移时忽略旧贴贴键，不因 v3 残留而重新导入", async (t) => {
-  for (const residual of [false, true]) {
-    await t.test(residual ? "v3 仍残留" : "v3 已删除", async (t) => {
-      const indexedDB = new IDBFactory();
-      const database = await seedDatabase(
-        indexedDB,
-        [
-          {
-            key: ["tietie", "recipient"],
-            record: { counts: { friend: 9 }, fetchedAt: 100 },
-          },
-        ],
-        true,
-      );
-      database.close();
-      const raw = residual
-        ? JSON.stringify({
-            version: 3,
-            tietie: { recipient: { counts: { friend: 7 }, fetchedAt: 200 } },
-          })
-        : null;
-      let reads = 0;
-      let removals = 0;
-      const storage = {
-        getItem() {
-          reads += 1;
-          return raw;
-        },
-        removeItem() {
-          removals += 1;
-        },
-      };
-      const cache = await openCache(t, indexedDB, storage);
-      assert.equal(cache.tietieFor("recipient"), undefined);
-      assert.equal(cache.tietieNeedsRefresh("recipient"), true);
-      assert.equal(reads, 0);
-      assert.equal(removals, 0);
-    });
-  }
+  const indexedDB = new IDBFactory();
+  const database = await seedDatabase(
+    indexedDB,
+    [
+      {
+        key: ["tietie", "recipient"],
+        record: { counts: { friend: 9 }, fetchedAt: 100 },
+      },
+    ],
+    true,
+  );
+  database.close();
+  let reads = 0;
+  let removals = 0;
+  const storage = {
+    getItem() {
+      reads += 1;
+      return JSON.stringify({
+        version: 3,
+        tietie: { recipient: { counts: { friend: 7 }, fetchedAt: 200 } },
+      });
+    },
+    removeItem() {
+      removals += 1;
+    },
+  };
+  const cache = await openCache(t, indexedDB, storage);
+  assert.equal(cache.tietieFor("recipient"), undefined);
+  assert.equal(cache.tietieNeedsRefresh("recipient"), true);
+  assert.equal(reads, 0);
+  assert.equal(removals, 0);
 });
 
 test("v3 贴贴导入接收方新键，保留原标识和时间并只与新键比较", async (t) => {

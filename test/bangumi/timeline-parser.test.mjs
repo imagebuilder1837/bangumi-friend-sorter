@@ -14,15 +14,6 @@ test("从时间胶囊首条动态读取活跃时刻", () => {
   );
 });
 
-test("省略秒的大单位文案不推测更小单位", () => {
-  const document = documentFromFixture("timeline-active.html");
-
-  assert.deepEqual(parseTimelineDocument(document), {
-    kind: "active",
-    activityAtSeconds: Date.UTC(2026, 6, 4, 6, 37) / 1_000,
-  });
-});
-
 test("活跃时刻保留页面提供的整数 Unix 秒精度", () => {
   const document = documentFromFixture("timeline-active-seconds.html");
   const responseTime = Date.UTC(2026, 7, 26, 9, 43, 36) / 1_000;

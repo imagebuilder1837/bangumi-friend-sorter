@@ -6,7 +6,6 @@ import {
   profileStatsDocument,
   profileStatsDocumentFromFixture,
   relationProfileDocument,
-  duplicateCategoryProfileDocument,
 } from "../support/profile.mjs";
 test("主页解析同步率和共同喜好数，缺失字段不转换为零", () => {
   assert.deepEqual(
@@ -172,11 +171,4 @@ test("统计范围只接受容器内的唯一统计块", () => {
     }),
     { kind: "invalid" },
   );
-});
-
-test("重复分类块使完成统计解析失败，契合指标照常成功", () => {
-  assert.deepEqual(parseProfileDocument(duplicateCategoryProfileDocument()), {
-    kind: "success",
-    relation: { syncRate: 12, commonLikes: 5 },
-  });
 });

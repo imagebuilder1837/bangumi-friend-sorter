@@ -173,11 +173,9 @@ function createFriendSortSession({
     ].map((criterion) => [criterion, defaultDirectionFor(criterion)]),
   );
 
-  // 展示顺序只在排序输入（目标、方向、子选项）或条件重排后变化：
-  // 状态提示等纯呈现变化复用上一次结果，避免每次提示都重排好友列表。
-  let lastSortKey = null;
+  // 主页响应逐个更新内存，进度提示仍沿用上次重排的顺序和排序值。
   // 每次重排都以紧邻此前的展示顺序为输入；首次输入就是网页默认顺序。
-  let lastOrderedFriends = [...friends];
+  let lastResult = { orderedFriends: friends };
 
   function selectionFor(criterion) {
     if (criterion === SORT.RELATION) return relationMetric;
@@ -185,25 +183,17 @@ function createFriendSortSession({
     return COMPLETION_SCOPE.ALL;
   }
 
-  function currentOrder() {
-    const direction = directionByCriterion.get(currentCriterion);
-    const key = `${currentCriterion}|${direction}|${completionScope}|${relationMetric}`;
-    if (lastSortKey !== key) {
-      lastSortKey = key;
-      lastOrderedFriends = sortFriends(lastOrderedFriends, {
-        criterion: currentCriterion,
-        friendCache: cache,
-        collator,
-        direction,
-        completionScope,
-        relationSelection: {
-          metric: relationMetric,
-          visitorIdentifier,
-        },
-        tietieResult,
-      });
-    }
-    return lastOrderedFriends;
+  function applyCurrentSort() {
+    lastResult = sortFriends(lastResult.orderedFriends, {
+      criterion: currentCriterion,
+      friendCache: cache,
+      collator,
+      direction: directionByCriterion.get(currentCriterion),
+      completionScope,
+      relationSelection: { metric: relationMetric, visitorIdentifier },
+      tietieResult,
+    });
+    render();
   }
 
   // 唯一的渲染过程：重排结果与当前呈现状态一次性交给排序栏投影。
@@ -211,16 +201,10 @@ function createFriendSortSession({
     sortBar.render({
       criterion: currentCriterion,
       direction: directionByCriterion.get(currentCriterion),
-      orderedFriends: currentOrder(),
+      ...lastResult,
       selection: selectionFor(currentCriterion),
       statusMessage,
     });
-  }
-
-  // 排序输入或缓存结果变化后的重排入口：强制重新计算展示顺序。
-  function applyCurrentSort() {
-    lastSortKey = null;
-    render();
   }
 
   // 刷新任务的最终提示文本从这里进入同一渲染过程。
@@ -376,7 +360,7 @@ function createFriendSortSession({
   function start() {
     if (started) throw new Error("远程排序会话只能启动一次");
     started = true;
-    render();
+    applyCurrentSort();
   }
 
   return { start, choose, changeDirection };

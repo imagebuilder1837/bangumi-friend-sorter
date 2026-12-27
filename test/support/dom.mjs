@@ -62,6 +62,11 @@ function friendPageWith(entries, { ownerHref = null } = {}) {
       }
     }
 
+    prepend(child) {
+      child.parentElement = this;
+      this.children.unshift(child);
+    }
+
     remove() {
       const siblings = this.parentElement?.children;
       if (siblings) siblings.splice(siblings.indexOf(this), 1);
@@ -100,6 +105,7 @@ function friendPageWith(entries, { ownerHref = null } = {}) {
     anchor.setAttribute("href", href);
     anchor.textContent = name;
     const strong = new Element("strong");
+    strong.style = {};
     strong.append(anchor);
     const container = new Element("div");
     container.className = "userContainer";

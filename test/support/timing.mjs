@@ -12,7 +12,6 @@ function fakeTimers(startTime = 0) {
   let nextTimerId = 0;
   const timers = new Map();
   return {
-    timers,
     setTimer(callback, delay) {
       const id = ++nextTimerId;
       timers.set(id, { callback, due: now + delay });

@@ -54,12 +54,14 @@ test("任务完成才提交好友指标，重新打开后保留各范围与访�
   const cache = await openCache(t, indexedDB);
   const batch = cache.beginRefresh({ visitorIdentifier: "visitor" });
   const activity = { kind: "empty", fetchedAt: 2_000 };
+  batch.accept("friend", { activity });
   batch.accept("friend", {
-    activity,
     completion: { all: 9, 2: 4 },
     relation: { syncRate: 42.5, commonLikes: 3 },
     fetchedAt: 3_000,
   });
+  assert.deepEqual(cache.activityFor("friend"), activity);
+  assert.equal(cache.completionFor("friend", "all").value, 9);
   const before = await openCache(t, indexedDB);
   assert.equal(before.activityFor("friend"), undefined);
   await batch.complete();

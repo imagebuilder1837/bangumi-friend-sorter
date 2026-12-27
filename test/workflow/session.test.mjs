@@ -102,85 +102,48 @@ test("会话切换排序目标和方向时继承紧邻此前的顺序", () => {
   );
 });
 
-test("远程刷新完成后的平局继承刷新前的缓存排序", async () => {
-  const now = 100_000;
-  const staleFetchedAt = now - 24 * 60 * 60 * 1_000 - 1;
+test("刷新进度沿用排序值，完成时即使平局保留原顺序也更新数值", async () => {
+  const now = 100 * 60 * 60 * 1000;
   const cache = createFriendCache(null, { now: () => now });
-  refreshCache(cache, [
-    [
-      "a",
-      {
-        activity: {
-          kind: "active",
-          activityAtSeconds: 2,
-          fetchedAt: staleFetchedAt,
-        },
-      },
-    ],
-    [
-      "z",
-      {
-        activity: {
-          kind: "active",
-          activityAtSeconds: 3,
-          fetchedAt: staleFetchedAt,
-        },
-      },
-    ],
-    [
-      "b",
-      {
-        activity: {
-          kind: "active",
-          activityAtSeconds: 1,
-          fetchedAt: staleFetchedAt,
-        },
-      },
-    ],
-  ]);
-  const friends = [
-    { userIdentifier: "a", displayName: "B", originalIndex: 0 },
-    { userIdentifier: "z", displayName: "Z", originalIndex: 1 },
-    { userIdentifier: "b", displayName: "A", originalIndex: 2 },
-  ];
-  let releaseFetches;
-  const fetchesReleased = new Promise((resolve) => {
-    releaseFetches = resolve;
-  });
-  const { finished, lastState, session } = createSessionHarness({
+  refreshCache(cache, [["b", { completion: { all: 8 }, fetchedAt: 1 }]]);
+  const pending = new Map();
+  const { finished, lastState, lastMessage, session } = createSessionHarness({
     cache,
-    friends,
+    friends: [{ userIdentifier: "a" }, { userIdentifier: "b" }],
     runtime: {
       http: {
-        fetchActivity: async () => {
-          await fetchesReleased;
-          return {
-            kind: "success",
-            record: {
-              kind: "active",
-              activityAtSeconds: 4,
-              fetchedAt: now,
-            },
-          };
-        },
+        fetchProfile: ({ userIdentifier }) =>
+          new Promise((resolve) => pending.set(userIdentifier, resolve)),
       },
-      now: () => now,
     },
   });
-
-  session.choose("name");
-  session.choose("activity");
-  assert.deepEqual(
-    lastState().orderedFriends.map(({ userIdentifier }) => userIdentifier),
-    ["z", "a", "b"],
-  );
-
-  releaseFetches();
+  const result = () => {
+    const { orderedFriends, sortValues } = lastState();
+    return orderedFriends.map((friend) => [
+      friend.userIdentifier,
+      sortValues.get(friend),
+    ]);
+  };
+  const response = {
+    kind: "success",
+    record: {
+      fetchedAt: now,
+      fields: { completion: { all: { kind: "success", value: 0 } } },
+    },
+  };
+  session.choose("completion");
+  pending.get("b")(response);
+  await waitForCondition(() => lastMessage().includes("1/2"));
+  assert.deepEqual(result(), [
+    ["b", 8],
+    ["a", null],
+  ]);
+  pending.get("a")(response);
   await finished;
-  assert.deepEqual(
-    lastState().orderedFriends.map(({ userIdentifier }) => userIdentifier),
-    ["z", "a", "b"],
-  );
+  assert.deepEqual(result(), [
+    ["b", 0],
+    ["a", 0],
+  ]);
 });
 
 test("同步启动生命周期或适配器异常原样同步抛出，清理后其他远程任务仍可运行", async () => {

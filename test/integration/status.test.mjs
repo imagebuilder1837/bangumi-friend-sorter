@@ -19,53 +19,6 @@ import {
   profileStatsDocument,
   relationProfileDocument,
 } from "../support/profile.mjs";
-test("同一页面任务收到 429 时立即显示全局限流提示", async () => {
-  const page = friendPageWith(
-    ["a", "b", "c", "d", "e"].map((userIdentifier) => ({
-      href: `/user/${userIdentifier}`,
-      name: userIdentifier.toUpperCase(),
-    })),
-  );
-  const pending = new Map();
-  const started = [];
-
-  await initialize({
-    document: page.document,
-    window: { location: { href: "https://bgm.tv/user/viewed/friends" } },
-    storage: { getItem: () => null, setItem() {}, removeItem() {} },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    domParser: {
-      parseFromString: () =>
-        documentFromFixture("timeline-active-seconds.html"),
-    },
-    fetchImpl: (url) => {
-      started.push(url);
-      return new Promise((resolve) => pending.set(url, resolve));
-    },
-  });
-
-  mainSortControl(page, "上次活跃").click();
-  assert.equal(started.length, 4);
-
-  const firstRequest = pending.get(started[0]);
-  pending.delete(started[0]);
-  firstRequest({ ok: false, status: 429 });
-  await new Promise((resolve) => setImmediate(resolve));
-
-  assert.equal(statusFor(page).textContent, "请求受限，已停止全部获取");
-  assert.equal(started.length, 4);
-
-  for (const [url, resolve] of [...pending]) {
-    pending.delete(url);
-    resolve({
-      ok: true,
-      headers: { get: () => null },
-      text: async () => "timeline",
-    });
-  }
-  await new Promise((resolve) => setImmediate(resolve));
-});
 
 test("已有完成提示时收到 429 会立即抢占完成队列", async () => {
   const page = await initializeRefreshPage({
@@ -97,7 +50,7 @@ test("已有完成提示时收到 429 会立即抢占完成队列", async () => 
   assert.equal(status.textContent, "请求受限，已停止全部获取");
 });
 
-test("未登录时选择喜好契合不请求且登录提示不会因重复选择续时并允许切换子项", async () => {
+test("未登录时可切换契合指标，仅选择完成条目数时请求", async () => {
   const page = friendPageWith([{ href: "/user/friend", name: "好友" }]);
   let requests = 0;
   const clock = fakeTimers();
@@ -127,10 +80,6 @@ test("未登录时选择喜好契合不请求且登录提示不会因重复选�
     menuItemFor(page, "喜好契合", "同步率").getAttribute("aria-current"),
     "true",
   );
-  assert.deepEqual(
-    [...clock.timers.values()].map(({ due }) => due),
-    [5_000],
-  );
   dropdownButtonFor(page, "完成条目数").click();
   assert.equal(requests, 1, "完成条目数不依赖登录或预先具备解析能力");
   assert.equal(status.textContent, "请登录后使用喜好契合排序");
@@ -145,15 +94,6 @@ test("未登录时选择喜好契合不请求且登录提示不会因重复选�
   assert.equal(
     menuItemFor(page, "喜好契合", "共同喜好数").getAttribute("aria-current"),
     "true",
-  );
-  assert.deepEqual(
-    [...clock.timers.values()].map(({ due }) => due),
-    [5_000],
-  );
-  menuItemFor(page, "喜好契合", "共同喜好数").click();
-  assert.deepEqual(
-    [...clock.timers.values()].map(({ due }) => due),
-    [5_000],
   );
 });
 

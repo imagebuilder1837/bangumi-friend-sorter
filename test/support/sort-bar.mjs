@@ -79,7 +79,6 @@ function menuItemFor(page, label, itemText) {
   );
 }
 
-// sortBar.render 的默认状态：测试按需覆盖单个字段，避免五字段字面量重复。
 function renderState(overrides = {}) {
   return {
     criterion: "added",
@@ -99,30 +98,6 @@ function sortBarUnderTest(page, { onSelectCriterion = () => {} } = {}) {
   });
   sortBar.mount();
   return sortBar;
-}
-
-// 模拟外部筛选组件切换可见性的入口：隐藏与恢复好友项。
-function setFriendVisible(item, visible) {
-  item.style.display = visible ? "" : "none";
-}
-
-// 注入用的 MutationObserver 替身：记录观察目标与选项，暴露回调供测试
-// 手动触发属性变化后的重排路径。
-function fakeMutationObserverClass() {
-  const instances = [];
-  class FakeMutationObserver {
-    constructor(callback) {
-      this.callback = callback;
-      this.observations = [];
-      instances.push(this);
-    }
-    observe(target, options) {
-      this.observedTarget = target;
-      this.observedOptions = options;
-      this.observations.push({ target, options });
-    }
-  }
-  return { instances, FakeMutationObserver };
 }
 
 function assertPointerKeepsCompletionMenuOpen(pointerType) {
@@ -148,20 +123,13 @@ function assertPointerKeepsCompletionMenuOpen(pointerType) {
 }
 
 export {
-  mountedSortBar,
-  collectNodes,
-  buttonsIn,
   rankFor,
   statusFor,
   mainSortControl,
-  directionOptionsFor,
   directionButtonsFor,
   dropdownButtonFor,
-  dropdownItems,
   menuItemFor,
   renderState,
   sortBarUnderTest,
-  setFriendVisible,
-  fakeMutationObserverClass,
   assertPointerKeepsCompletionMenuOpen,
 };

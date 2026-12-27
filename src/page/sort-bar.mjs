@@ -136,6 +136,17 @@ function installStyles(document) {
     #memberUserList div.userContainer > strong {
       position: relative;
     }
+    #memberUserList .bangumi-friend-sorter-value {
+      position: absolute;
+      right: 0;
+      bottom: 3px;
+      font-weight: normal;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    #memberUserList .bangumi-friend-sorter-value ~ a.avatar {
+      overflow-wrap: anywhere;
+    }
     #memberUserList .bangumi-friend-sorter-rank {
       color: #000;
       font-weight: bold;
@@ -186,7 +197,7 @@ function isListPresentable(list) {
 // 发起远程请求，也不决定刷新策略。
 // 接口约定：bind 必须在首次 render 前恰好调用一次（相对 mount 的先后
 // 不限）；render 接收完整的可呈现状态，重复调用安全，展示顺序不变时
-// 跳过重排与名次更新。
+// 仍按可见性和当前指标分别更新名次与排序值。
 function createSortBar(
   pageDocument,
   {
@@ -455,6 +466,7 @@ function createSortBar(
     if (!entry) {
       throw new Error(`未知的好友条目：${friend.originalIndex}`);
     }
+    entry.friend = friend;
     return entry;
   }
 
@@ -471,6 +483,42 @@ function createSortBar(
     return entry.badge;
   }
 
+  function valueLabel(criterion, selection) {
+    if (criterion === SORT.TIETIE) return "贴贴数量";
+    if (criterion === SORT.RELATION)
+      return relationControl.buttons.get(selection).textContent;
+    if (criterion === SORT.COMPLETION)
+      return (
+        completionControl.buttons.get(selection).textContent + "完成条目数"
+      );
+    return null;
+  }
+
+  function renderValue(entry, label, value, percentage) {
+    if (!label) {
+      if (entry.valueNode) {
+        entry.valueNode.parentElement.style.paddingRight = "";
+        entry.valueNode.remove();
+        entry.valueNode = null;
+      }
+      return;
+    }
+    if (!entry.valueNode) {
+      entry.valueNode = pageDocument.createElement("small");
+      entry.valueNode.className = "grey bangumi-friend-sorter-value";
+      rankBadgeFor(entry).parentElement.prepend(entry.valueNode);
+    }
+    const node = entry.valueNode;
+    const text = value == null ? "—" : String(value) + (percentage ? "%" : "");
+    const title = label + "：" + text;
+    if (node.textContent !== text) {
+      // 用名称字号预留数字宽度，让原站浮动头像继续决定卡片的最小高度。
+      node.parentElement.style.paddingRight = `${text.length + 1}ch`;
+      node.textContent = text;
+    }
+    if (node.title !== title) node.title = title;
+  }
+
   let lastOrderElements = null;
   let lastVisibleElements = null;
   // 最近一次收到的可呈现状态：可见性观察回调重放它以重排名次。
@@ -479,7 +527,7 @@ function createSortBar(
   // render 是唯一写入者；null 表示尚未渲染、状态未知。
   let lastPresentable = null;
 
-  // 幂等呈现：当前选择、方向文案、菜单选中态、刷新状态提示与好友名次
+  // 幂等呈现：当前选择、方向文案、菜单选中态、刷新状态提示、排序值与名次
   // 都由这一次渲染更新。展示顺序与上次相同（例如只有状态提示变化）时
   // 跳过重排，保持既有 DOM 操作量级。名次只对可见好友（见 GLOSSARY.md）
   // 连续编号：可见集合变化而顺序未变时只重写名次、不移动列表项，
@@ -489,6 +537,7 @@ function createSortBar(
   }
 
   function renderState(state) {
+    const previous = lastState;
     lastState = state;
     const { criterion, direction, selection, statusMessage, orderedFriends } =
       state;
@@ -548,15 +597,30 @@ function createSortBar(
       );
     lastOrderElements = elements;
     lastVisibleElements = visibleElements;
-    // 已就位且可见集合未变的重复渲染连名次都不重写；首渲染由
-    // lastVisibleElements 为空触发，补齐初始名次。
-    if (!orderChanged && !ranksChanged) return;
     if (orderChanged) {
       for (const entry of renderEntries) list.append(entry.element);
     }
-    visibleEntries.forEach((entry, index) => {
-      rankBadgeFor(entry).textContent = `#${index + 1}`;
-    });
+    if (ranksChanged) {
+      visibleEntries.forEach((entry, index) => {
+        rankBadgeFor(entry).textContent = `#${index + 1}`;
+      });
+    }
+    if (
+      ranksChanged ||
+      state.sortValues !== previous?.sortValues ||
+      criterion !== previous?.criterion ||
+      selection !== previous?.selection
+    ) {
+      const label = valueLabel(criterion, selection);
+      for (const entry of visibleEntries) {
+        renderValue(
+          entry,
+          label,
+          state.sortValues?.get(entry.friend),
+          selection === "syncRate",
+        );
+      }
+    }
   }
 
   // 可见性观察（ADR 0002）：任何组件切换好友项的 style/class 都视为

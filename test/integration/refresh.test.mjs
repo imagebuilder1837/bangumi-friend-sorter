@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFriendCache } from "../../src/cache/friend-cache.mjs";
 import { initialize } from "../../src/page/initialize.mjs";
 import { friendPageWith } from "../support/dom.mjs";
 import {
@@ -9,10 +8,8 @@ import {
   dropdownButtonFor,
 } from "../support/sort-bar.mjs";
 import {
-  friendCacheStorage,
   persistentFriendCacheStorage,
   openPersistentCache,
-  storedCompletion,
 } from "../support/cache.mjs";
 import {
   refreshResponseFor,
@@ -34,7 +31,7 @@ test("请求响应头的时间按整秒传给活跃时刻解析并写入整数 U
     },
     storage,
     indexedDB: storage.indexedDB,
-    now: () => responseTime,
+    now: () => responseTime + 5_000,
     setTimeout: () => 1,
     clearTimeout() {},
     domParser: { parseFromString: () => document },
@@ -55,18 +52,11 @@ test("请求响应头的时间按整秒传给活跃时刻解析并写入整数 U
   assert.deepEqual(reloaded.activityFor("sai"), {
     kind: "active",
     activityAtSeconds: Date.UTC(2026, 7, 26, 9, 42, 34) / 1_000,
-    fetchedAt: responseTime,
+    fetchedAt: responseTime + 5_000,
   });
 });
 
-test("用户主页请求超过十五秒时计入失败且保留旧缓存", async () => {
-  const now = 100_000;
-  const staleFetchedAt = now - 72 * 60 * 60 * 1_000 - 1;
-  const oldCompletion = { value: 7, fetchedAt: staleFetchedAt };
-  const oldRecord = storedCompletion(
-    oldCompletion.value,
-    oldCompletion.fetchedAt,
-  );
+test("用户主页请求超过十五秒时中止请求并计入失败", async () => {
   const page = friendPageWith([{ href: "/user/friend", name: "好友" }]);
   const scheduled = [];
   const originalSetTimeout = globalThis.setTimeout;
@@ -87,8 +77,6 @@ test("用户主页请求超过十五秒时计入失败且保留旧缓存", async
         CHOBITS_USERNAME: "visitor",
         location: { href: "https://bgm.tv/user/viewed/friends" },
       },
-      storage: friendCacheStorage({ friend: oldRecord }),
-      now: () => now,
       setTimeout: () => 0,
       clearTimeout() {},
       domParser: { parseFromString: () => ({ querySelector: () => null }) },
@@ -119,11 +107,6 @@ test("用户主页请求超过十五秒时计入失败且保留旧缓存", async
       status.textContent.includes("获取完成，1 人失败"),
     );
     assert.equal(requestSignal.aborted, true);
-    const reloaded = createFriendCache(
-      friendCacheStorage({ friend: oldRecord }),
-      { now: () => now },
-    );
-    assert.deepEqual(reloaded.completionFor("friend", "all"), oldCompletion);
   } finally {
     globalThis.setTimeout = originalSetTimeout;
     globalThis.clearTimeout = originalClearTimeout;

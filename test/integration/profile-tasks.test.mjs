@@ -95,10 +95,7 @@ test("主页同步率与共同喜好数切换复用任务、去重请求并按�
   menuItemFor(page, "喜好契合", "共同喜好数").click();
   releaseA({ ok: true, text: async () => "a" });
 
-  await waitForCondition(() => requests.length >= 2);
-  await waitForCondition(() =>
-    statusFor(page).textContent.includes("获取完成"),
-  );
+  await waitForCondition(() => status.textContent.includes("获取完成"));
 
   assert.deepEqual(requests, ["a", "b"]);
   assert.ok(
@@ -113,8 +110,6 @@ test("主页同步率与共同喜好数切换复用任务、去重请求并按�
     ["B", "A"],
   );
 
-  // 完成批次后重建缓存，通过领域读取接口验证最终缓存结果，不读取原始
-  // 写入 payload 或 raw cache field。
   const reloaded = await openPersistentCache(storage, { now: () => now });
   assert.deepEqual(
     reloaded.relationFor("a", {
@@ -213,8 +208,9 @@ test("同步率切换到完成条目数时复用同一主页任务", async () =>
   assert.deepEqual(requests, ["a", "b"]);
   releaseA({ ok: true, text: async () => "a" });
 
-  await waitForCondition(() => requests.length >= 2);
-  await waitForCondition(() => page.list.children[0].textContent === "B");
+  await waitForCondition(() =>
+    statusFor(page).textContent.includes("获取完成"),
+  );
 
   assert.deepEqual(requests, ["a", "b"]);
   assert.deepEqual(
@@ -276,7 +272,6 @@ test("取消大批量扩充后恢复旧主页任务目标", async () => {
   ]);
   releaseFirst({ ok: true, text: async () => "profile" });
 
-  await waitForCondition(() => status.textContent !== "");
   await waitForCondition(() => status.textContent.includes("获取完成"));
 
   assert.deepEqual(requests, ["/user/friend-0"]);
@@ -346,7 +341,6 @@ test("取消大批量主页扩充后恢复先前时间胶囊任务", async () =>
     pending.delete(url);
     resolve(refreshResponseFor(url));
   }
-  await waitForCondition(() => pending.size === 0);
 });
 
 test("完成统计范围在刷新期间切换后补取新增缺失好友", async () => {
@@ -403,7 +397,6 @@ test("完成统计范围在刷新期间切换后补取新增缺失好友", async
   menuItemFor(page, "完成条目数", "书籍").click();
   releaseA(responseFor("a"));
 
-  await waitForCondition(() => requests.length >= 2);
   await waitForCondition(() =>
     statusFor(page).textContent.includes("获取完成"),
   );

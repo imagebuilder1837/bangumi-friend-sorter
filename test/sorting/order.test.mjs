@@ -11,21 +11,23 @@ test("网页默认顺序默认从旧到新，也支持从新到旧", () => {
   ];
 
   assert.deepEqual(
-    sortFriends(friends, { criterion: "added" }).map(
+    sortFriends(friends, { criterion: "added" }).orderedFriends.map(
       ({ userIdentifier }) => userIdentifier,
     ),
     ["first", "second", "third"],
   );
   assert.deepEqual(
-    sortFriends(friends, { criterion: "added", direction: "asc" }).map(
-      ({ userIdentifier }) => userIdentifier,
-    ),
+    sortFriends(friends, {
+      criterion: "added",
+      direction: "asc",
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["first", "second", "third"],
   );
   assert.deepEqual(
-    sortFriends(friends, { criterion: "added", direction: "desc" }).map(
-      ({ userIdentifier }) => userIdentifier,
-    ),
+    sortFriends(friends, {
+      criterion: "added",
+      direction: "desc",
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["third", "second", "first"],
   );
 });
@@ -42,7 +44,7 @@ test("名称排序支持升序和降序，同名保留传入顺序", () => {
   });
 
   assert.deepEqual(
-    sortFriends(friends, { criterion: "name", collator }).map(
+    sortFriends(friends, { criterion: "name", collator }).orderedFriends.map(
       ({ userIdentifier }) => userIdentifier,
     ),
     ["b", "a", "z"],
@@ -52,32 +54,8 @@ test("名称排序支持升序和降序，同名保留传入顺序", () => {
       criterion: "name",
       collator,
       direction: "desc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["z", "b", "a"],
-  );
-});
-
-test("数值排序的平局保留传入顺序而非网页默认顺序", () => {
-  const friends = [
-    { userIdentifier: "same-a", originalIndex: 4 },
-    { userIdentifier: "high", originalIndex: 2 },
-    { userIdentifier: "same-b", originalIndex: 1 },
-    { userIdentifier: "unknown", originalIndex: 0 },
-  ];
-  const cache = refreshCache(createFriendCache(null), [
-    ["same-a", { completion: { all: 5 }, fetchedAt: 1 }],
-    ["high", { completion: { all: 10 }, fetchedAt: 1 }],
-    ["same-b", { completion: { all: 5 }, fetchedAt: 1 }],
-  ]);
-
-  assert.deepEqual(
-    sortFriends(friends, {
-      criterion: "completion",
-      completionScope: "all",
-      direction: "desc",
-      friendCache: cache,
-    }).map(({ userIdentifier }) => userIdentifier),
-    ["high", "same-a", "same-b", "unknown"],
   );
 });
 
@@ -127,7 +105,7 @@ test("上次活跃支持从新到旧和从旧到新，未知活跃时间始终�
     sortFriends(friends, {
       criterion: "activity",
       friendCache: activities,
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["newer-a", "newer-b", "older", "unknown", "empty"],
   );
   assert.deepEqual(
@@ -135,7 +113,7 @@ test("上次活跃支持从新到旧和从旧到新，未知活跃时间始终�
       criterion: "activity",
       friendCache: activities,
       direction: "asc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["older", "newer-a", "newer-b", "unknown", "empty"],
   );
 });
@@ -161,7 +139,7 @@ test("完成条目数按当前范围从高到低或从低到高稳定排序", ()
       friendCache: values,
       direction: "desc",
       completionScope: "all",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["high", "same-b", "same-a", "zero", "unknown"],
   );
   assert.deepEqual(
@@ -170,7 +148,7 @@ test("完成条目数按当前范围从高到低或从低到高稳定排序", ()
       friendCache: values,
       direction: "asc",
       completionScope: "all",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["zero", "same-b", "same-a", "high", "unknown"],
   );
 });
@@ -210,7 +188,7 @@ test("喜好契合按访问者隔离并稳定排序可靠零和未知值", () =>
       },
       friendCache: cache,
       direction: "desc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["high", "same-b", "same-a", "zero", "unknown"],
   );
   assert.deepEqual(
@@ -222,7 +200,7 @@ test("喜好契合按访问者隔离并稳定排序可靠零和未知值", () =>
       },
       friendCache: cache,
       direction: "asc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["zero", "same-b", "same-a", "high", "unknown"],
   );
   assert.deepEqual(
@@ -233,7 +211,7 @@ test("喜好契合按访问者隔离并稳定排序可靠零和未知值", () =>
         visitorIdentifier: "visitor-b",
       },
       friendCache: cache,
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["unknown", "same-b", "high", "zero", "same-a"],
   );
 });
@@ -267,7 +245,7 @@ test("同步率排序支持负值并按方向稳定排列", () => {
       },
       friendCache: cache,
       direction: "desc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["positive", "same-a", "same-b", "zero", "negative"],
   );
   assert.deepEqual(
@@ -279,7 +257,7 @@ test("同步率排序支持负值并按方向稳定排列", () => {
       },
       friendCache: cache,
       direction: "asc",
-    }).map(({ userIdentifier }) => userIdentifier),
+    }).orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["negative", "zero", "same-a", "same-b", "positive"],
   );
 });

@@ -756,35 +756,13 @@
 
   // src/sorting/order.mjs — stable ordering and direction labels.
 
-  function compareReliableNumbers(
-    left,
-    right,
-    { isAscending, leftValue, rightValue },
-  ) {
+  function compareReliableNumbers(leftValue, rightValue, isAscending) {
     const leftHasValue = Number.isFinite(leftValue);
     const rightHasValue = Number.isFinite(rightValue);
-
     if (leftHasValue && rightHasValue) {
-      const valueComparison =
-        leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
-      return valueComparison * (isAscending ? 1 : -1);
+      return (leftValue - rightValue) * (isAscending ? 1 : -1);
     }
-    if (leftHasValue) return -1;
-    if (rightHasValue) return 1;
-    return 0;
-  }
-
-  // sortFriends receives the current display order, so returning zero for a
-  // tie lets the stable array sort preserve that order across re-sorts.
-  // 上次活跃, 完成条目数 and 喜好契合 all rank by a reliable numeric value:
-  // each sort only declares how to read one side's value.
-  function numericValueCompare(readValue) {
-    return (left, right, context) =>
-      compareReliableNumbers(left, right, {
-        isAscending: context.isAscending,
-        leftValue: readValue(left, context),
-        rightValue: readValue(right, context),
-      });
+    return Number(rightHasValue) - Number(leftHasValue);
   }
 
   const SORT_CONFIG = Object.freeze({
@@ -819,10 +797,10 @@
         [DIRECTION.ASCENDING]: "从旧到新",
         [DIRECTION.DESCENDING]: "从新到旧",
       }),
-      compare: numericValueCompare((friend, { friendCache }) => {
+      readValue(friend, { friendCache }) {
         const activity = friendCache.activityFor(userIdentifierFor(friend));
         return activity?.kind === "active" ? activity.activityAtSeconds : null;
-      }),
+      },
     },
     [SORT.COMPLETION]: {
       defaultDirection: DIRECTION.DESCENDING,
@@ -830,15 +808,13 @@
         [DIRECTION.ASCENDING]: "从低到高",
         [DIRECTION.DESCENDING]: "从高到低",
       }),
-      compare: numericValueCompare(
-        (friend, { completionScope, friendCache }) => {
-          const completion = friendCache.completionFor(
-            userIdentifierFor(friend),
-            completionScope,
-          );
-          return isCompletionRecord(completion) ? completion.value : null;
-        },
-      ),
+      readValue(friend, { completionScope, friendCache }) {
+        const completion = friendCache.completionFor(
+          userIdentifierFor(friend),
+          completionScope,
+        );
+        return isCompletionRecord(completion) ? completion.value : null;
+      },
     },
     [SORT.RELATION]: {
       defaultDirection: DIRECTION.DESCENDING,
@@ -846,17 +822,15 @@
         [DIRECTION.ASCENDING]: "从低到高",
         [DIRECTION.DESCENDING]: "从高到低",
       }),
-      compare: numericValueCompare(
-        (friend, { relationSelection, friendCache }) => {
-          const relation = friendCache.relationFor(
-            userIdentifierFor(friend),
-            relationSelection,
-          );
-          return isRelationRecord(relation, relationSelection.metric)
-            ? relation.value
-            : null;
-        },
-      ),
+      readValue(friend, { relationSelection, friendCache }) {
+        const relation = friendCache.relationFor(
+          userIdentifierFor(friend),
+          relationSelection,
+        );
+        return isRelationRecord(relation, relationSelection.metric)
+          ? relation.value
+          : null;
+      },
     },
     [SORT.TIETIE]: {
       defaultDirection: DIRECTION.DESCENDING,
@@ -864,10 +838,10 @@
         [DIRECTION.ASCENDING]: "从低到高",
         [DIRECTION.DESCENDING]: "从高到低",
       }),
-      compare: numericValueCompare((friend, { tietieResult }) => {
+      readValue(friend, { tietieResult }) {
         if (!tietieResult?.complete) return null;
         return tietieResult.counts.get(userIdentifierFor(friend)) ?? 0;
-      }),
+      },
     },
   });
   // SORT is a closed enum: every criterion above declares a config, so these
@@ -912,26 +886,32 @@
       tietieResult,
     } = {},
   ) {
-    const sorted = [...friends];
+    const orderedFriends = [...friends];
     const isAscending = isAscendingDirection(direction, criterion);
-
-    const sortConfig = SORT_CONFIG[criterion];
-    if (sortConfig?.compare) {
-      // Each compare destructures only the context slice it sorts by; the
-      // visitor-scoped relation parts travel together as one selection.
-      sorted.sort((left, right) =>
-        sortConfig.compare(left, right, {
-          collator,
-          completionScope,
+    const { compare, readValue } = SORT_CONFIG[criterion];
+    if (readValue) {
+      const context = {
+        friendCache,
+        completionScope,
+        relationSelection: relationSelectionFor(relationSelection),
+        tietieResult,
+      };
+      const sortValues = new Map();
+      for (const friend of friends)
+        sortValues.set(friend, readValue(friend, context));
+      orderedFriends.sort((left, right) =>
+        compareReliableNumbers(
+          sortValues.get(left),
+          sortValues.get(right),
           isAscending,
-          relationSelection: relationSelectionFor(relationSelection),
-          friendCache,
-          tietieResult,
-        }),
+        ),
       );
+      return { orderedFriends, sortValues };
     }
-
-    return sorted;
+    orderedFriends.sort((left, right) =>
+      compare(left, right, { collator, isAscending }),
+    );
+    return { orderedFriends, sortValues: null };
   }
 
   // src/page/errors.mjs — visible failures, separate from refresh progress.
@@ -1082,6 +1062,17 @@
     #memberUserList div.userContainer > strong {
       position: relative;
     }
+    #memberUserList .bangumi-friend-sorter-value {
+      position: absolute;
+      right: 0;
+      bottom: 3px;
+      font-weight: normal;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    #memberUserList .bangumi-friend-sorter-value ~ a.avatar {
+      overflow-wrap: anywhere;
+    }
     #memberUserList .bangumi-friend-sorter-rank {
       color: #000;
       font-weight: bold;
@@ -1132,7 +1123,7 @@
   // 发起远程请求，也不决定刷新策略。
   // 接口约定：bind 必须在首次 render 前恰好调用一次（相对 mount 的先后
   // 不限）；render 接收完整的可呈现状态，重复调用安全，展示顺序不变时
-  // 跳过重排与名次更新。
+  // 仍按可见性和当前指标分别更新名次与排序值。
   function createSortBar(
     pageDocument,
     {
@@ -1401,6 +1392,7 @@
       if (!entry) {
         throw new Error(`未知的好友条目：${friend.originalIndex}`);
       }
+      entry.friend = friend;
       return entry;
     }
 
@@ -1417,6 +1409,43 @@
       return entry.badge;
     }
 
+    function valueLabel(criterion, selection) {
+      if (criterion === SORT.TIETIE) return "贴贴数量";
+      if (criterion === SORT.RELATION)
+        return relationControl.buttons.get(selection).textContent;
+      if (criterion === SORT.COMPLETION)
+        return (
+          completionControl.buttons.get(selection).textContent + "完成条目数"
+        );
+      return null;
+    }
+
+    function renderValue(entry, label, value, percentage) {
+      if (!label) {
+        if (entry.valueNode) {
+          entry.valueNode.parentElement.style.paddingRight = "";
+          entry.valueNode.remove();
+          entry.valueNode = null;
+        }
+        return;
+      }
+      if (!entry.valueNode) {
+        entry.valueNode = pageDocument.createElement("small");
+        entry.valueNode.className = "grey bangumi-friend-sorter-value";
+        rankBadgeFor(entry).parentElement.prepend(entry.valueNode);
+      }
+      const node = entry.valueNode;
+      const text =
+        value == null ? "—" : String(value) + (percentage ? "%" : "");
+      const title = label + "：" + text;
+      if (node.textContent !== text) {
+        // 用名称字号预留数字宽度，让原站浮动头像继续决定卡片的最小高度。
+        node.parentElement.style.paddingRight = `${text.length + 1}ch`;
+        node.textContent = text;
+      }
+      if (node.title !== title) node.title = title;
+    }
+
     let lastOrderElements = null;
     let lastVisibleElements = null;
     // 最近一次收到的可呈现状态：可见性观察回调重放它以重排名次。
@@ -1425,7 +1454,7 @@
     // render 是唯一写入者；null 表示尚未渲染、状态未知。
     let lastPresentable = null;
 
-    // 幂等呈现：当前选择、方向文案、菜单选中态、刷新状态提示与好友名次
+    // 幂等呈现：当前选择、方向文案、菜单选中态、刷新状态提示、排序值与名次
     // 都由这一次渲染更新。展示顺序与上次相同（例如只有状态提示变化）时
     // 跳过重排，保持既有 DOM 操作量级。名次只对可见好友（见 GLOSSARY.md）
     // 连续编号：可见集合变化而顺序未变时只重写名次、不移动列表项，
@@ -1435,6 +1464,7 @@
     }
 
     function renderState(state) {
+      const previous = lastState;
       lastState = state;
       const { criterion, direction, selection, statusMessage, orderedFriends } =
         state;
@@ -1494,15 +1524,30 @@
         );
       lastOrderElements = elements;
       lastVisibleElements = visibleElements;
-      // 已就位且可见集合未变的重复渲染连名次都不重写；首渲染由
-      // lastVisibleElements 为空触发，补齐初始名次。
-      if (!orderChanged && !ranksChanged) return;
       if (orderChanged) {
         for (const entry of renderEntries) list.append(entry.element);
       }
-      visibleEntries.forEach((entry, index) => {
-        rankBadgeFor(entry).textContent = `#${index + 1}`;
-      });
+      if (ranksChanged) {
+        visibleEntries.forEach((entry, index) => {
+          rankBadgeFor(entry).textContent = `#${index + 1}`;
+        });
+      }
+      if (
+        ranksChanged ||
+        state.sortValues !== previous?.sortValues ||
+        criterion !== previous?.criterion ||
+        selection !== previous?.selection
+      ) {
+        const label = valueLabel(criterion, selection);
+        for (const entry of visibleEntries) {
+          renderValue(
+            entry,
+            label,
+            state.sortValues?.get(entry.friend),
+            selection === "syncRate",
+          );
+        }
+      }
     }
 
     // 可见性观察（ADR 0002）：任何组件切换好友项的 style/class 都视为
@@ -3492,11 +3537,9 @@
       ].map((criterion) => [criterion, defaultDirectionFor(criterion)]),
     );
 
-    // 展示顺序只在排序输入（目标、方向、子选项）或条件重排后变化：
-    // 状态提示等纯呈现变化复用上一次结果，避免每次提示都重排好友列表。
-    let lastSortKey = null;
+    // 主页响应逐个更新内存，进度提示仍沿用上次重排的顺序和排序值。
     // 每次重排都以紧邻此前的展示顺序为输入；首次输入就是网页默认顺序。
-    let lastOrderedFriends = [...friends];
+    let lastResult = { orderedFriends: friends };
 
     function selectionFor(criterion) {
       if (criterion === SORT.RELATION) return relationMetric;
@@ -3504,25 +3547,17 @@
       return COMPLETION_SCOPE.ALL;
     }
 
-    function currentOrder() {
-      const direction = directionByCriterion.get(currentCriterion);
-      const key = `${currentCriterion}|${direction}|${completionScope}|${relationMetric}`;
-      if (lastSortKey !== key) {
-        lastSortKey = key;
-        lastOrderedFriends = sortFriends(lastOrderedFriends, {
-          criterion: currentCriterion,
-          friendCache: cache,
-          collator,
-          direction,
-          completionScope,
-          relationSelection: {
-            metric: relationMetric,
-            visitorIdentifier,
-          },
-          tietieResult,
-        });
-      }
-      return lastOrderedFriends;
+    function applyCurrentSort() {
+      lastResult = sortFriends(lastResult.orderedFriends, {
+        criterion: currentCriterion,
+        friendCache: cache,
+        collator,
+        direction: directionByCriterion.get(currentCriterion),
+        completionScope,
+        relationSelection: { metric: relationMetric, visitorIdentifier },
+        tietieResult,
+      });
+      render();
     }
 
     // 唯一的渲染过程：重排结果与当前呈现状态一次性交给排序栏投影。
@@ -3530,16 +3565,10 @@
       sortBar.render({
         criterion: currentCriterion,
         direction: directionByCriterion.get(currentCriterion),
-        orderedFriends: currentOrder(),
+        ...lastResult,
         selection: selectionFor(currentCriterion),
         statusMessage,
       });
-    }
-
-    // 排序输入或缓存结果变化后的重排入口：强制重新计算展示顺序。
-    function applyCurrentSort() {
-      lastSortKey = null;
-      render();
     }
 
     // 刷新任务的最终提示文本从这里进入同一渲染过程。
@@ -3696,7 +3725,7 @@
     function start() {
       if (started) throw new Error("远程排序会话只能启动一次");
       started = true;
-      render();
+      applyCurrentSort();
     }
 
     return { start, choose, changeDirection };

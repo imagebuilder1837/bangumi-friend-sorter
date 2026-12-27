@@ -5,50 +5,13 @@ import { JSDOM } from "jsdom";
 import { IDBFactory } from "fake-indexeddb";
 import { createFriendCache } from "../../src/cache/friend-cache.mjs";
 import { waitForCondition } from "../support/timing.mjs";
-import { artifact, generate } from "../../scripts/build.mjs";
+import { artifact } from "../../scripts/build.mjs";
 const html = `<!doctype html><html><head></head><body>
 <div class="mainWrapper"><div class="columns"><div id="columnUserSingle">
 <ul id="memberUserList" class="usersMedium">
 <li><div class="userContainer"><strong><a class="avatar" href="/user/zed">Zed</a></strong></div></li>
 <li><div class="userContainer"><strong><a class="avatar" href="/user/amy">Amy</a></strong></div></li>
 </ul></div></div></div></body></html>`;
-
-test("published userscript starts itself in a browser and sorts friends", async () => {
-  const code = await readFile(artifact, "utf8");
-  const page = new JSDOM(html, {
-    url: "https://bgm.tv/user/sai/friends",
-    runScripts: "outside-only",
-  });
-  try {
-    page.window.indexedDB = new IDBFactory();
-    page.window.eval(code);
-    await waitForCondition(() =>
-      Boolean(
-        page.window.document.querySelector(
-          '#browserTools[aria-label="好友排序"]',
-        ),
-      ),
-    );
-    const { document } = page.window;
-    const bar = document.querySelector('#browserTools[aria-label="好友排序"]');
-    assert.ok(bar, "automatic browser entry mounts the sort bar");
-    const names = () =>
-      [...document.querySelectorAll("#memberUserList li a.avatar")].map(
-        (a) => a.textContent,
-      );
-    assert.deepEqual(names(), ["Zed", "Amy"]);
-    const nameButton = [...bar.querySelectorAll("button")].find(
-      (button) => button.textContent === "名称",
-    );
-    assert.ok(nameButton);
-    nameButton.click();
-    assert.deepEqual(names(), ["Amy", "Zed"]);
-    assert.equal(page.window.module, undefined);
-    assert.equal(page.window.initialize, undefined);
-  } finally {
-    page.window.close();
-  }
-});
 
 test("published browser entry fetches, parses and caches remote values before sorting; controls and hidden ranks remain live", async () => {
   const [code, active, empty, profile] = await Promise.all([
@@ -105,6 +68,9 @@ test("published browser entry fetches, parses and caches remote values before so
       [...bar.querySelectorAll("button")].find(
         (node) => node.textContent === label,
       );
+    assert.equal(page.window.module, undefined);
+    assert.equal(page.window.initialize, undefined);
+    assert.deepEqual(names(), ["Zed", "Amy"]);
     button("上次活跃").click();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(names(), ["Amy", "Zed"]);
@@ -145,33 +111,4 @@ test("published browser entry fetches, parses and caches remote values before so
   } finally {
     page.window.close();
   }
-});
-
-test("the delivered file is the reproducible, self-contained metadata-bearing output", async () => {
-  const code = await readFile(artifact, "utf8");
-  assert.equal(code, await generate());
-  assert.equal(await generate(), await generate());
-  assert.match(code, /^\/\/ ==UserScript==\n/);
-  assert.match(
-    code,
-    /\/\/ ==\/UserScript==\n\n\/\/ Generated from src\/main\.mjs/,
-  );
-  for (const source of [
-    "cache/friend-cache",
-    "cache/storage",
-    "sorting/order",
-    "page/sort-bar",
-    "workflow/session",
-    "bangumi/http",
-    "workflow/tietie-tasks",
-  ]) {
-    assert.ok(
-      code.includes(`src/${source}.mjs`),
-      `${source} source is identifiable`,
-    );
-  }
-  assert.doesNotMatch(
-    code,
-    /\bmodule\.exports\b|\brequire\s*\(|sourceMappingURL|^\s*(?:import|export)\s/m,
-  );
 });

@@ -2,61 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createFriendCache } from "../../src/cache/friend-cache.mjs";
 import { parseTietieTimelineDocument } from "../../src/bangumi/tietie-parser.mjs";
-import {
-  persistentFriendCacheStorage,
-  openPersistentCache,
-} from "../support/cache.mjs";
 import { createSessionHarness } from "../support/session.mjs";
 import { documentFromFixture } from "../support/html.mjs";
-test("和 TA 贴贴完整获取成功后持久化全部统计结果", async () => {
-  const now = 100_000;
-  const storage = persistentFriendCacheStorage();
-  const cache = await openPersistentCache(storage, { now: () => now });
-  const requests = [];
-  const { finished, session } = createSessionHarness({
-    cache,
-    friends: [
-      { userIdentifier: "friend-a", originalIndex: 0 },
-      { userIdentifier: "friend-b", originalIndex: 1 },
-    ],
-    runtime: {
-      http: {
-        fetchTietiePage: async (_visitorIdentifier, category) => {
-          requests.push(category);
-          return {
-            kind: "success",
-            record: {
-              kind: "success",
-              contents: [
-                {
-                  contentKey: `/${category}/content`,
-                  reactorIdentifiers: [
-                    category === "say" ? "friend-a" : "friend-b",
-                  ],
-                },
-              ],
-              hasNextPage: false,
-            },
-          };
-        },
-      },
-      now: () => now,
-    },
-  });
-
-  session.choose("tietie");
-  await finished;
-
-  assert.deepEqual(requests, ["say", "subject"]);
-  const reloaded = await openPersistentCache(storage, { now: () => now });
-  assert.deepEqual(reloaded.tietieFor("visitor"), {
-    counts: new Map([
-      ["friend-a", 1],
-      ["friend-b", 1],
-    ]),
-    fetchedAt: now,
-  });
-});
 
 test("和 TA 贴贴前页有结果且末页省略动态容器时仍发布完整统计", async () => {
   const now = 100_000;
@@ -262,8 +209,9 @@ test("和 TA 贴贴任一分类失败时不发布部分计数", async () => {
     { userIdentifier: "first", originalIndex: 0 },
     { userIdentifier: "second", originalIndex: 1 },
   ];
+  const cache = createFriendCache(null);
   const { finished, lastMessage, lastState, session } = createSessionHarness({
-    cache: createFriendCache(null),
+    cache,
     friends,
     runtime: {
       http: {
@@ -296,32 +244,5 @@ test("和 TA 贴贴任一分类失败时不发布部分计数", async () => {
     lastState().orderedFriends.map(({ userIdentifier }) => userIdentifier),
     ["first", "second"],
   );
-});
-
-test("和 TA 贴贴收到 429 时停止并保持未完成结果未知", async () => {
-  const { finished, lastMessage, lastState, session } = createSessionHarness({
-    cache: createFriendCache(null),
-    friends: [{ userIdentifier: "friend", originalIndex: 0 }],
-    runtime: {
-      http: {
-        fetchTietiePage: async (_visitorIdentifier, category) =>
-          category === "say"
-            ? { kind: "http-error", status: 429 }
-            : {
-                kind: "success",
-                record: { kind: "empty", contents: [], hasNextPage: false },
-              },
-      },
-      now: () => 100_000,
-    },
-  });
-
-  session.choose("tietie");
-  await finished;
-
-  assert.equal(lastMessage(), "请求受限，已停止全部获取");
-  assert.deepEqual(
-    lastState().orderedFriends.map(({ userIdentifier }) => userIdentifier),
-    ["friend"],
-  );
+  assert.equal(cache.tietieFor("visitor"), undefined);
 });

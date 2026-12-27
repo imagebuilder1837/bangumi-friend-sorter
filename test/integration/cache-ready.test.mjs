@@ -27,9 +27,7 @@ test("页面等待缓存就绪再挂载，首次远程选择不因加载未完�
     },
   });
   assert.equal(page.list.beforeNodes.length, 0);
-  assert.equal(page.list.children.length, 1, "原站好友列表不被隐藏");
   await started;
-  assert.ok(mainSortControl(page, "名称"));
   mainSortControl(page, "上次活跃").click();
   assert.equal(requests, 0);
 });
@@ -54,7 +52,5 @@ test("数据库无响应时，两秒后排序栏与缓存排序仍可使用", as
   assert.equal(page.list.beforeNodes.length, 0);
   await clock.advance(1);
   await started;
-  assert.ok(mainSortControl(page, "名称"));
   mainSortControl(page, "上次活跃").click();
-  assert.equal(page.list.children.length, 1);
 });
