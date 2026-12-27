@@ -83,7 +83,7 @@ test("完成条目数菜单支持触控笔点击后保留菜单", () => {
   assertPointerKeepsCompletionMenuOpen("pen");
 });
 
-test("鼠标创建的焦点不因后续按键改为键盘模态（ADR-0001）", () => {
+test("鼠标创建的焦点不因后续按键改为键盘模态", () => {
   const selected = [];
   const page = friendPageWith([]);
   sortBarUnderTest(page, {

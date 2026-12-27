@@ -1,18 +1,13 @@
 # 开发与交付
 
-## 构建与发布
+使用 Node.js 和 `npm ci` 安装开发依赖。按[工程架构](architecture.md)定位维护源。修改 `.mjs` 后运行 `npm run build`，将生成的 `src/index.user.js` 与源码一同入库。构建保留注释，因此只改源码注释也需要重新构建。
 
-- 使用 Node.js 运行构建与校验；开发依赖版本由锁文件固定。运行 `npm ci` 安装开发依赖。
-- 提交给 Bangumi 运营者审核的最终发布物必须是零运行时依赖、自包含且可直接阅读的单文件 userscript；审核者不需要拼装多个文件或执行构建步骤，也不应收到经过混淆或压缩的输出。以 `src/main.mjs` 为浏览器入口，职责模块见 [`docs/module-guide.md`](module-guide.md)；构建生成原地址 `src/index.user.js` 并入库。
-- 使用 Rollup 保留注释、不压缩地生成 IIFE，并由 Prettier 格式化，以保持审核可读性。编辑 `.mjs` 维护源后运行 `npm run build`，在原安装地址生成并格式化可读的单文件。
-- 生成产物仅由 build 修正。`npm run format` 修正维护源格式，`npm run format:check` 只读检查维护源与产物格式。
+## 定位问题
 
-## 验证
+- 从对应模块的行为测试开始，如 `node --test test/page/dropdown.test.mjs`。跨模块问题从 `test/integration/` 的页面初始化场景复现，自动启动和安装产物问题看 `test/delivery/`。
+- 复现站点解析问题时，用 `test/fixtures/` 中的 HTML 对照响应。调试会话时可在页面装配处注入返回领域结果的 HTTP 替身，隔离网络与页面结构变化。
+- 页面故障提示指出失败阶段，控制台保留原始异常和调用栈。用真实浏览器验证持久化时使用隔离上下文，保护已有缓存。
 
-- 提交前在最终改动状态运行 `npm run check`，只读验证格式、语法、版本、产物一致性与测试；失败后修复并重跑。
-- 测试运行器使用 Node 内置测试；DOM 环境使用 JSDOM，数据库行为使用 `fake-indexeddb`，均只作开发依赖。缓存测试通过领域读写及重新打开缓存验证，不绑定数据库表结构；原生浏览器冒烟使用隔离上下文，避免触碰已有缓存。
+## 验证与版本
 
-## 版本号
-
-- 项目检查流程已在当前开发环境验证；未单独界定跨 Node.js 版本的兼容范围。
-- 由人工决定版本变更，运行 `npm version <显式版本>` 同步 package 和锁文件，然后运行 `npm run build`。构建与校验不自动发布、提交或打 tag。
+`npm run check` 只读校验最终状态。维护源格式用 `npm run format` 修正，生成产物差异用 `npm run build` 修正。版本由人工决定，操作见[脚本元数据治理](agents/metadata.md)。

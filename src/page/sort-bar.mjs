@@ -14,7 +14,8 @@ function installStyles(document) {
   const style = document.createElement("style");
   // The site styles #browserTools itself, but its filter rules target links.
   // These button rules mirror them; aria-current remains semantic only.
-  // See docs/spec/ui.md, "原站样式基线", for the verified source and selectors.
+  // The site's vertical dropdowns are scoped to #navMenuNeue and
+  // ul.timelineTabs, so their classes alone cannot style this menu.
   style.textContent = `
     #bangumi-friend-sorter.filters {
       align-items: baseline;
@@ -313,8 +314,8 @@ function createSortBar(
 
     // Input modality of whichever pointer/keyboard interaction last took
     // focus inside the dropdown; null means programmatic or unknown focus.
-    // Mouse-created focus is transient: it is released when the pointer
-    // leaves, while touch/keyboard focus intentionally persists (see ADR 0001).
+    // On hybrid devices hover capability cannot identify who owns focus.
+    // Touch relies on :focus-within to keep the menu open after a tap.
     let focusModality = null;
 
     dropdown.addEventListener("pointerdown", (event) => {
@@ -331,10 +332,8 @@ function createSortBar(
       });
       button.addEventListener("keydown", (event) => {
         // 按键不接管焦点：只有键盘创建或来源不明的焦点才改记键盘模态，
-        // 鼠标点击创建的焦点不因后续按键改变归属，指针离开时仍按
-        // ADR-0001 释放。
+        // 否则鼠标点击后再按键会让菜单在指针离开后滞留。
         if (focusModality !== "mouse") focusModality = "keyboard";
-        // 键盘创建的焦点按 ADR-0001 持久保留，Esc 不主动释放焦点。
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault?.();
         button.click();

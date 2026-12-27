@@ -26,11 +26,9 @@ function tietieIdentityToken({ kind, value }) {
   return JSON.stringify([kind, value]);
 }
 
-// The content link has priority over the dynamic and reaction-container
-// identifiers. Fallback identifiers are registered as aliases, so a later
-// item that lacks a higher-priority identifier can still join the same
-// record. A disclosed higher-priority identifier is never bypassed to use
-// a lower-priority alias.
+// Signature updates can receive reactions without a content link. Keep
+// fallback aliases so partial rows can match, but never let a shared
+// fallback merge two distinct content links.
 function createTietieContentAccumulator() {
   const records = [];
   const index = new Map();

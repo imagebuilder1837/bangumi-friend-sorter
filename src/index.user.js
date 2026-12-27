@@ -46,9 +46,8 @@
   }
 
   function currentVisitorIdentifier(pageDocument, pageWindow) {
-    // Bangumi redirects numeric user paths to the default timeline and drops
-    // the type query, so categorized timeline requests must prefer the stable
-    // username path when the page exposes both identifiers.
+    // Keep the visitor cache keyed by the canonical username when both
+    // identifiers exist; old UID entries cannot safely be merged by spelling.
     const visitorIdentifierCandidate = pageWindow?.CHOBITS_USERNAME;
     if (
       typeof visitorIdentifierCandidate === "string" &&
@@ -82,7 +81,8 @@
   }
 
   function currentPageOwnerIdentifier(pageDocument, pageWindow) {
-    // 只读主页用户区，不能把全站页头的登录头像当作主页用户。
+    // 全站页头头像属于访问者。主页自链接提供接收方的规范标识：
+    // 数字别名重定向可能丢失时间胶囊分类，但规范标识本身也可能是纯数字。
     const avatar = pageDocument.querySelector(
       "#headerProfile .headerAvatar a[href]",
     );
@@ -940,7 +940,8 @@
     const style = document.createElement("style");
     // The site styles #browserTools itself, but its filter rules target links.
     // These button rules mirror them; aria-current remains semantic only.
-    // See docs/spec/ui.md, "原站样式基线", for the verified source and selectors.
+    // The site's vertical dropdowns are scoped to #navMenuNeue and
+    // ul.timelineTabs, so their classes alone cannot style this menu.
     style.textContent = `
     #bangumi-friend-sorter.filters {
       align-items: baseline;
@@ -1239,8 +1240,8 @@
 
       // Input modality of whichever pointer/keyboard interaction last took
       // focus inside the dropdown; null means programmatic or unknown focus.
-      // Mouse-created focus is transient: it is released when the pointer
-      // leaves, while touch/keyboard focus intentionally persists (see ADR 0001).
+      // On hybrid devices hover capability cannot identify who owns focus.
+      // Touch relies on :focus-within to keep the menu open after a tap.
       let focusModality = null;
 
       dropdown.addEventListener("pointerdown", (event) => {
@@ -1257,10 +1258,8 @@
         });
         button.addEventListener("keydown", (event) => {
           // 按键不接管焦点：只有键盘创建或来源不明的焦点才改记键盘模态，
-          // 鼠标点击创建的焦点不因后续按键改变归属，指针离开时仍按
-          // ADR-0001 释放。
+          // 否则鼠标点击后再按键会让菜单在指针离开后滞留。
           if (focusModality !== "mouse") focusModality = "keyboard";
-          // 键盘创建的焦点按 ADR-0001 持久保留，Esc 不主动释放焦点。
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault?.();
           button.click();
@@ -1698,7 +1697,7 @@
     for (const { value: scope } of COMPLETION_CHOICES.slice(1)) {
       const stats = statsBlockFor(container, scope);
       if (stats.kind === "missing") {
-        // 缺失的分类块可靠地为零（见 docs/spec/data.md）。
+        // 原站会省略没有收藏的分类；聚合块有效时才可据此推断零。
         outcomes[scope] = successOutcome(0);
       } else if (stats.kind === "found") {
         const value = parseCompletionCount(stats.block);
@@ -3193,11 +3192,9 @@
     return JSON.stringify([kind, value]);
   }
 
-  // The content link has priority over the dynamic and reaction-container
-  // identifiers. Fallback identifiers are registered as aliases, so a later
-  // item that lacks a higher-priority identifier can still join the same
-  // record. A disclosed higher-priority identifier is never bypassed to use
-  // a lower-priority alias.
+  // Signature updates can receive reactions without a content link. Keep
+  // fallback aliases so partial rows can match, but never let a shared
+  // fallback merge two distinct content links.
   function createTietieContentAccumulator() {
     const records = [];
     const index = new Map();

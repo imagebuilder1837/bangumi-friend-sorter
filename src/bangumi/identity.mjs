@@ -23,9 +23,8 @@ function userIdentifierFromHref(href, baseUrl) {
 }
 
 function currentVisitorIdentifier(pageDocument, pageWindow) {
-  // Bangumi redirects numeric user paths to the default timeline and drops
-  // the type query, so categorized timeline requests must prefer the stable
-  // username path when the page exposes both identifiers.
+  // Keep the visitor cache keyed by the canonical username when both
+  // identifiers exist; old UID entries cannot safely be merged by spelling.
   const visitorIdentifierCandidate = pageWindow?.CHOBITS_USERNAME;
   if (
     typeof visitorIdentifierCandidate === "string" &&
@@ -59,7 +58,8 @@ function currentVisitorIdentifier(pageDocument, pageWindow) {
 }
 
 function currentPageOwnerIdentifier(pageDocument, pageWindow) {
-  // 只读主页用户区，不能把全站页头的登录头像当作主页用户。
+  // 全站页头头像属于访问者。主页自链接提供接收方的规范标识：
+  // 数字别名重定向可能丢失时间胶囊分类，但规范标识本身也可能是纯数字。
   const avatar = pageDocument.querySelector(
     "#headerProfile .headerAvatar a[href]",
   );
